@@ -1,0 +1,146 @@
+name: UPS INFINITY V1000 - REV25 Auto Extract and Deploy
+
+on:
+  push:
+    branches:
+      - latest
+      - main
+    paths:
+      - 'UPS_INFINITY_GSN_SOIC_V1000_REV25_GITHUB_FINAL.zip'
+      - '.github/workflows/main.yml'
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+
+  build:
+    name: Extract and Validate REV25
+    runs-on: ubuntu-latest
+
+    steps:
+
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Verify ZIP File
+        shell: bash
+        run: |
+          set -e
+
+          ZIP_FILE="UPS_INFINITY_GSN_SOIC_V1000_REV25_GITHUB_FINAL.zip"
+
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "ERROR: REV25 ZIP file not found."
+            exit 1
+          fi
+
+          echo "ZIP file found."
+
+          unzip -t "$ZIP_FILE"
+
+          echo "ZIP integrity check passed."
+
+      - name: Extract ZIP
+        shell: bash
+        run: |
+          set -e
+
+          ZIP_FILE="UPS_INFINITY_GSN_SOIC_V1000_REV25_GITHUB_FINAL.zip"
+
+          mkdir -p _site
+
+          unzip -q "$ZIP_FILE" -d _site
+
+          echo "Extraction completed."
+
+      - name: Validate Website Files
+        shell: bash
+        run: |
+          set -e
+
+          if [ ! -s "_site/index.html" ]; then
+            echo "ERROR: Root index.html missing or empty."
+            exit 1
+          fi
+
+          if [ ! -s "_site/UPS_INFINITY_OMNI_SUPREMO_V1000_REV25_master.json" ]; then
+            echo "ERROR: Master JSON missing."
+            exit 1
+          fi
+
+          if [ ! -s "_site/UPS_INFINITY_REV25_UNIVERSAL_TAXONOMY_WARDROBE_POLICY.json" ]; then
+            echo "ERROR: Wardrobe Policy JSON missing."
+            exit 1
+          fi
+
+          if [ ! -s "_site/FULL_STUDIO_TAXONOMY_REV16.json" ]; then
+            echo "ERROR: Studio Taxonomy JSON missing."
+            exit 1
+          fi
+
+          echo "Required website files verified."
+
+      - name: Validate JSON Files
+        shell: bash
+        run: |
+          set -e
+
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          files = [
+              "_site/UPS_INFINITY_OMNI_SUPREMO_V1000_REV25_master.json",
+              "_site/UPS_INFINITY_REV25_UNIVERSAL_TAXONOMY_WARDROBE_POLICY.json",
+              "_site/FULL_STUDIO_TAXONOMY_REV16.json"
+          ]
+
+          for filename in files:
+              with open(filename, "r", encoding="utf-8") as f:
+                  json.load(f)
+
+              print("JSON PASS:", filename)
+
+          PY
+
+      - name: Show Deployment Files
+        run: |
+          echo "Website root:"
+          ls -lah _site
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy UPS INFINITY
+    needs: build
+    runs-on: ubuntu-latest
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: Show Website URL
+        run: |
+          echo "Deployment completed."
+          echo "${{ steps.deployment.outputs.page_url }}"
