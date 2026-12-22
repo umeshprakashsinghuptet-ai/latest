@@ -1,4 +1,4 @@
-name: UPS INFINITY V1000 - REV25 Auto Extract and Deploy
+name: UPS INFINITY Z1000 - Release 2.9.0 Auto Deploy
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
       - latest
       - main
     paths:
-      - 'UPS_INFINITY_GSN_SOIC_V1000_REV25_GITHUB_FINAL.zip'
+      - 'UPS_INFINITY_OMNI_SUPREMO_Z1000_RELEASE_2_9_0_TAXONOMY_INTERIOR_HUB_REPAIR.zip'
       - '.github/workflows/main.yml'
 
   workflow_dispatch:
@@ -23,7 +23,7 @@ concurrency:
 jobs:
 
   build:
-    name: Extract and Validate REV25
+    name: Extract and Validate Release 2.9.0
     runs-on: ubuntu-latest
 
     steps:
@@ -34,86 +34,134 @@ jobs:
       - name: Verify ZIP File
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
 
-          ZIP_FILE="UPS_INFINITY_GSN_SOIC_V1000_REV25_GITHUB_FINAL.zip"
+          ZIP_FILE="UPS_INFINITY_OMNI_SUPREMO_Z1000_RELEASE_2_9_0_TAXONOMY_INTERIOR_HUB_REPAIR.zip"
 
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "ERROR: REV25 ZIP file not found."
+          if [ ! -s "$ZIP_FILE" ]; then
+            echo "::error::Release 2.9.0 ZIP file missing or empty."
             exit 1
           fi
-
-          echo "ZIP file found."
 
           unzip -t "$ZIP_FILE"
 
           echo "ZIP integrity check passed."
 
-      - name: Extract ZIP
+      - name: Extract Release ZIP
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
 
-          ZIP_FILE="UPS_INFINITY_GSN_SOIC_V1000_REV25_GITHUB_FINAL.zip"
+          ZIP_FILE="UPS_INFINITY_OMNI_SUPREMO_Z1000_RELEASE_2_9_0_TAXONOMY_INTERIOR_HUB_REPAIR.zip"
 
-          mkdir -p _site
+          mkdir -p extracted _site
 
-          unzip -q "$ZIP_FILE" -d _site
+          unzip -q "$ZIP_FILE" -d extracted
 
-          echo "Extraction completed."
+          echo "ZIP extraction completed."
 
-      - name: Validate Website Files
+      - name: Locate and Prepare Website
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
+
+          INDEX_FILE=$(find extracted -type f -name "index.html" -print -quit)
+
+          if [ -z "$INDEX_FILE" ]; then
+            echo "::error::index.html not found inside ZIP."
+            exit 1
+          fi
+
+          SOURCE_DIR=$(dirname "$INDEX_FILE")
+
+          echo "Website source: $SOURCE_DIR"
+
+          cp -a "$SOURCE_DIR/." _site/
 
           if [ ! -s "_site/index.html" ]; then
-            echo "ERROR: Root index.html missing or empty."
+            echo "::error::Root index.html missing."
             exit 1
           fi
 
-          if [ ! -s "_site/UPS_INFINITY_OMNI_SUPREMO_V1000_REV25_master.json" ]; then
-            echo "ERROR: Master JSON missing."
-            exit 1
-          fi
+          echo "Website files prepared."
 
-          if [ ! -s "_site/UPS_INFINITY_REV25_UNIVERSAL_TAXONOMY_WARDROBE_POLICY.json" ]; then
-            echo "ERROR: Wardrobe Policy JSON missing."
-            exit 1
-          fi
-
-          if [ ! -s "_site/FULL_STUDIO_TAXONOMY_REV16.json" ]; then
-            echo "ERROR: Studio Taxonomy JSON missing."
-            exit 1
-          fi
-
-          echo "Required website files verified."
-
-      - name: Validate JSON Files
+      - name: Validate Release Identity
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
+
+          if ! grep -q "Interior Hub" _site/index.html; then
+            echo "::error::Interior Hub taxonomy not found in index.html."
+            exit 1
+          fi
+
+          if ! grep -q "Avni Interior" _site/index.html; then
+            echo "::error::Avni Interior group not found."
+            exit 1
+          fi
+
+          echo "Avni Interior and Interior Hub references verified."
+
+      - name: Validate JavaScript Syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python - <<'PY'
+          import re
+          from pathlib import Path
+
+          html = Path("_site/index.html").read_text(encoding="utf-8")
+
+          scripts = re.findall(
+              r"<script\b[^>]*>(.*?)</script>",
+              html,
+              flags=re.IGNORECASE | re.DOTALL
+          )
+
+          if not scripts:
+              raise SystemExit("No inline JavaScript found.")
+
+          Path("/tmp/release-check.js").write_text(
+              "\n".join(scripts),
+              encoding="utf-8"
+          )
+
+          print("JavaScript blocks found:", len(scripts))
+          PY
+
+          node --check /tmp/release-check.js
+
+          echo "JavaScript syntax passed."
+
+      - name: Validate Available JSON Files
+        shell: bash
+        run: |
+          set -euo pipefail
 
           python - <<'PY'
           import json
           from pathlib import Path
 
-          files = [
-              "_site/UPS_INFINITY_OMNI_SUPREMO_V1000_REV25_master.json",
-              "_site/UPS_INFINITY_REV25_UNIVERSAL_TAXONOMY_WARDROBE_POLICY.json",
-              "_site/FULL_STUDIO_TAXONOMY_REV16.json"
-          ]
+          files = list(Path("_site").rglob("*.json"))
 
-          for filename in files:
-              with open(filename, "r", encoding="utf-8") as f:
+          for file in files:
+              with file.open("r", encoding="utf-8") as f:
                   json.load(f)
 
-              print("JSON PASS:", filename)
+              print("JSON PASS:", file)
 
+          print("JSON files checked:", len(files))
           PY
 
-      - name: Show Deployment Files
+      - name: Verify Deployment Entry
+        shell: bash
         run: |
+          set -euo pipefail
+
+          test -s "_site/index.html"
+
+          echo "Deployment entry verified."
           echo "Website root:"
           ls -lah _site
 
@@ -126,7 +174,7 @@ jobs:
           path: _site
 
   deploy:
-    name: Deploy UPS INFINITY
+    name: Deploy UPS INFINITY 2.9.0
     needs: build
     runs-on: ubuntu-latest
 
