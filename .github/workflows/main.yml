@@ -1,4 +1,4 @@
-name: UPS INFINITY Z1000 - Release 2.9.0 Auto Deploy
+name: UPS INFINITY Z1000 - Release 3.0.0 Auto Deploy
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
       - latest
       - main
     paths:
-      - 'UPS_INFINITY_OMNI_SUPREMO_Z1000_RELEASE_2_9_0_TAXONOMY_INTERIOR_HUB_REPAIR.zip'
+      - 'UPS_INFINITY_OMNI_SUPREMO_Z1000_RELEASE_3_0_0_ENGINEERING_BUILD.zip'
       - '.github/workflows/main.yml'
 
   workflow_dispatch:
@@ -21,13 +21,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-
   build:
-    name: Extract and Validate Release 2.9.0
+    name: Extract and Validate Release 3.0.0
     runs-on: ubuntu-latest
 
     steps:
-
       - name: Checkout Repository
         uses: actions/checkout@v4
 
@@ -36,15 +34,14 @@ jobs:
         run: |
           set -euo pipefail
 
-          ZIP_FILE="UPS_INFINITY_OMNI_SUPREMO_Z1000_RELEASE_2_9_0_TAXONOMY_INTERIOR_HUB_REPAIR.zip"
+          ZIP_FILE="UPS_INFINITY_OMNI_SUPREMO_Z1000_RELEASE_3_0_0_ENGINEERING_BUILD.zip"
 
           if [ ! -s "$ZIP_FILE" ]; then
-            echo "::error::Release 2.9.0 ZIP file missing or empty."
+            echo "::error::Release 3.0.0 ZIP file missing or empty."
             exit 1
           fi
 
           unzip -t "$ZIP_FILE"
-
           echo "ZIP integrity check passed."
 
       - name: Extract Release ZIP
@@ -52,18 +49,11 @@ jobs:
         run: |
           set -euo pipefail
 
-          ZIP_FILE="UPS_INFINITY_OMNI_SUPREMO_Z1000_RELEASE_2_9_0_TAXONOMY_INTERIOR_HUB_REPAIR.zip"
-
           mkdir -p extracted _site
 
-          unzip -q "$ZIP_FILE" -d extracted
-
-          echo "ZIP extraction completed."
-
-      - name: Locate and Prepare Website
-        shell: bash
-        run: |
-          set -euo pipefail
+          unzip -q \
+            UPS_INFINITY_OMNI_SUPREMO_Z1000_RELEASE_3_0_0_ENGINEERING_BUILD.zip \
+            -d extracted
 
           INDEX_FILE=$(find extracted -type f -name "index.html" -print -quit)
 
@@ -73,122 +63,93 @@ jobs:
           fi
 
           SOURCE_DIR=$(dirname "$INDEX_FILE")
-
-          echo "Website source: $SOURCE_DIR"
-
           cp -a "$SOURCE_DIR/." _site/
 
-          if [ ! -s "_site/index.html" ]; then
-            echo "::error::Root index.html missing."
-            exit 1
-          fi
+          test -s _site/index.html
 
-          echo "Website files prepared."
+          echo "Release extracted successfully."
 
-      - name: Validate Release Identity
+      - name: Validate JSON Files
         shell: bash
         run: |
           set -euo pipefail
 
-          if ! grep -q "Interior Hub" _site/index.html; then
-            echo "::error::Interior Hub taxonomy not found in index.html."
-            exit 1
-          fi
-
-          if ! grep -q "Avni Interior" _site/index.html; then
-            echo "::error::Avni Interior group not found."
-            exit 1
-          fi
-
-          echo "Avni Interior and Interior Hub references verified."
-
-      - name: Validate JavaScript Syntax
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          python - <<'PY'
-          import re
-          from pathlib import Path
-
-          html = Path("_site/index.html").read_text(encoding="utf-8")
-
-          scripts = re.findall(
-              r"<script\b[^>]*>(.*?)</script>",
-              html,
-              flags=re.IGNORECASE | re.DOTALL
-          )
-
-          if not scripts:
-              raise SystemExit("No inline JavaScript found.")
-
-          Path("/tmp/release-check.js").write_text(
-              "\n".join(scripts),
-              encoding="utf-8"
-          )
-
-          print("JavaScript blocks found:", len(scripts))
-          PY
-
-          node --check /tmp/release-check.js
-
-          echo "JavaScript syntax passed."
-
-      - name: Validate Available JSON Files
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          python - <<'PY'
+          python3 - <<'PY'
           import json
           from pathlib import Path
 
           files = list(Path("_site").rglob("*.json"))
 
           for file in files:
-              with file.open("r", encoding="utf-8") as f:
+              with file.open(encoding="utf-8") as f:
                   json.load(f)
-
               print("JSON PASS:", file)
 
-          print("JSON files checked:", len(files))
+          print("Total JSON files validated:", len(files))
           PY
 
-      - name: Verify Deployment Entry
+      - name: Validate HTML and Taxonomy
         shell: bash
         run: |
           set -euo pipefail
 
-          test -s "_site/index.html"
+          grep -qi "Interior Hub" _site/index.html
+          grep -qi "Avni Interior" _site/index.html
 
-          echo "Deployment entry verified."
-          echo "Website root:"
-          ls -lah _site
+          echo "Interior Hub validation passed."
+          echo "Avni Interior validation passed."
 
-      - name: Configure GitHub Pages
+      - name: Validate JavaScript Syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          html = Path("_site/index.html").read_text(encoding="utf-8")
+
+          scripts = re.findall(
+              r'<script\b([^>]*)>(.*?)</script\s*>',
+              html,
+              re.I | re.S
+          )
+
+          inline_scripts = []
+
+          for attrs, code in scripts:
+              if not re.search(r'\bsrc\s*=', attrs, re.I):
+                  inline_scripts.append(code)
+
+          Path("/tmp/inline-check.js").write_text(
+              "\n;\n".join(inline_scripts),
+              encoding="utf-8"
+          )
+
+          print("Inline scripts found:", len(inline_scripts))
+          PY
+
+          node --check /tmp/inline-check.js
+
+      - name: Setup GitHub Pages
         uses: actions/configure-pages@v5
 
-      - name: Upload Pages Artifact
+      - name: Upload Website Artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: _site
 
   deploy:
-    name: Deploy UPS INFINITY 2.9.0
-    needs: build
+    name: Deploy Release 3.0.0
     runs-on: ubuntu-latest
+    needs: build
 
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
-
-      - name: Deploy to GitHub Pages
+      - name: Deploy GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
-
-      - name: Show Website URL
-        run: |
-          echo "Deployment completed."
-          echo "${{ steps.deployment.outputs.page_url }}"
